@@ -1,3 +1,6 @@
 venv/
 __pycache__/
-*.pyc
+*.xlsx
+auth.json
+config.py
+.env

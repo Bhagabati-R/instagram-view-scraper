@@ -1,41 +1,80 @@
-# ## extract the username from the given url##
-# def extract_user(url):
-#     url = url.rstrip("/")
-#     username = url.split("/")[-1]
-#     return username
-# ## you need to extract the user name from the given 
-# url = input("Enter Instagram URL: ")
-# username = extract_user(url)
+from apify_client import ApifyClient
+from config import API_TOKEN
+import pandas as pd
+from datetime import datetime, timedelta, UTC
 
-# print("Username:", username)
+# -----------------------------
+# USER INPUT
+# -----------------------------
+profile_url = input("Enter Instagram Profile URL: ")
+days_limit = int(input("Enter number of days: "))
 
-# import instaloader
+# -----------------------------
+# APIFY CLIENT
+# -----------------------------
+client = ApifyClient(API_TOKEN)
 
-# L = instaloader.Instaloader()
+run_input = {
+    "addParentData": False,
+    "directUrls": [profile_url],
+    "resultsLimit": 100,
+    "resultsType": "posts"
+}
 
-# profile = instaloader.Profile.from_username(
-#     L.context,
-#     "natgeo"
-# )
+print("\nFetching Instagram posts...\n")
 
-# print("Username:", profile.username)
-# print("Followers:", profile.followers)
-# print("Posts:", profile.mediacount)
+run = client.actor("apify/instagram-scraper").call(run_input=run_input)
 
-import instaloader
+dataset_id = run.default_dataset_id
 
-try:
-    L = instaloader.Instaloader()
+# cutoff date
+cutoff_date = datetime.now(UTC).replace(tzinfo=None) - timedelta(days=days_limit)
 
-    profile = instaloader.Profile.from_username(
-        L.context,
-        "instagram"
-    )
+data = []
 
-    print("Username:", profile.username)
-    print("Followers:", profile.followers)
+# -----------------------------
+# SCRAPING DATA
+# -----------------------------
+for item in client.dataset(dataset_id).iterate_items():
 
-except Exception as e:
-    print("ERROR:")
-    print(type(e))
-    print(e)
+    timestamp = item.get("timestamp")
+
+    if not timestamp:
+        continue
+
+    try:
+        post_date = datetime.fromisoformat(
+            timestamp.replace("Z", "+00:00")
+        ).replace(tzinfo=None)
+
+    except Exception:
+        continue
+
+    if post_date < cutoff_date:
+        continue
+
+    data.append({
+        "Post URL": item.get("url"),
+        "Date Posted": timestamp,
+        "Comments": item.get("commentsCount"),
+        "Views": item.get("videoViewCount"),
+        "Play Count": item.get("videoPlayCount"),
+        "Likes": item.get("likesCount")
+    })
+
+# -----------------------------
+# SAVE EXCEL (FIXED)
+# -----------------------------
+df = pd.DataFrame(data)
+
+filename = f"instagram_silonium_{datetime.now().strftime('%Y%m%d_%H%M%S')}.xlsx"
+df.to_excel(filename, index=False)
+
+# -----------------------------
+# RESULT
+# -----------------------------
+print("\n=================================")
+print("Total Posts Found:", len(df))
+print("Excel Saved Successfully")
+print("File:", filename)
+print("=================================")
