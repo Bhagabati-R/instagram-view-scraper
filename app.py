@@ -1,80 +1,65 @@
-from apify_client import ApifyClient
-from config import API_TOKEN
+import streamlit as st
 import pandas as pd
-from datetime import datetime, timedelta, UTC
+from scraper import fetch_instagram_data
 
-# -----------------------------
-# USER INPUT
-# -----------------------------
-profile_url = input("Enter Instagram Profile URL: ")
-days_limit = int(input("Enter number of days: "))
+st.set_page_config(
+    page_title="Instagram Post Scraper",
+    page_icon="📊"
+)
 
-# -----------------------------
-# APIFY CLIENT
-# -----------------------------
-client = ApifyClient(API_TOKEN)
+st.title("📊 Instagram Post Scraper")
 
-run_input = {
-    "addParentData": False,
-    "directUrls": [profile_url],
-    "resultsLimit": 100,
-    "resultsType": "posts"
-}
+profile_url = st.text_input(
+    "Instagram Profile URL"
+)
 
-print("\nFetching Instagram posts...\n")
+days_limit = st.number_input(
+    "Number of Days",
+    min_value=1,
+    value=30
+)
 
-run = client.actor("apify/instagram-scraper").call(run_input=run_input)
+if st.button("Generate Report"):
 
-dataset_id = run.default_dataset_id
+    if not profile_url:
+        st.error("Please enter an Instagram profile URL")
 
-# cutoff date
-cutoff_date = datetime.now(UTC).replace(tzinfo=None) - timedelta(days=days_limit)
+    else:
 
-data = []
+        with st.spinner("Fetching Instagram posts..."):
 
-# -----------------------------
-# SCRAPING DATA
-# -----------------------------
-for item in client.dataset(dataset_id).iterate_items():
+            data = fetch_instagram_data(
+                profile_url,
+                days_limit
+            )
 
-    timestamp = item.get("timestamp")
+            if len(data) == 0:
 
-    if not timestamp:
-        continue
+                st.warning("No posts found")
 
-    try:
-        post_date = datetime.fromisoformat(
-            timestamp.replace("Z", "+00:00")
-        ).replace(tzinfo=None)
+            else:
 
-    except Exception:
-        continue
+                df = pd.DataFrame(data)
 
-    if post_date < cutoff_date:
-        continue
+                excel_file = "instagram_report.xlsx"
 
-    data.append({
-        "Post URL": item.get("url"),
-        "Date Posted": timestamp,
-        "Comments": item.get("commentsCount"),
-        "Views": item.get("videoViewCount"),
-        "Play Count": item.get("videoPlayCount"),
-        "Likes": item.get("likesCount")
-    })
+                df.to_excel(
+                    excel_file,
+                    index=False
+                )
 
-# -----------------------------
-# SAVE EXCEL (FIXED)
-# -----------------------------
-df = pd.DataFrame(data)
+                st.success(
+                    f"{len(df)} posts found"
+                )
 
-filename = f"instagram_silonium_{datetime.now().strftime('%Y%m%d_%H%M%S')}.xlsx"
-df.to_excel(filename, index=False)
+                with open(
+                    excel_file,
+                    "rb"
+                ) as file:
 
-# -----------------------------
-# RESULT
-# -----------------------------
-print("\n=================================")
-print("Total Posts Found:", len(df))
-print("Excel Saved Successfully")
-print("File:", filename)
-print("=================================")
+                    st.download_button(
+                        label="⬇ Download Excel Report",
+                        data=file,
+                        file_name="instagram_report.xlsx",
+                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                    )
