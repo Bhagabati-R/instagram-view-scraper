@@ -1,12 +1,11 @@
 from apify_client import ApifyClient
-from config import API_TOKEN
+import streamlit as st
 from datetime import datetime, timedelta, UTC
 
 
 def fetch_instagram_data(profile_url, days_limit):
 
-    client = ApifyClient(API_TOKEN)
-
+    client = ApifyClient(st.secrets["APIFY_TOKEN"])
     run_input = {
         "addParentData": False,
         "directUrls": [profile_url],
